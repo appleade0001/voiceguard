@@ -31,6 +31,10 @@
     display: grid; place-items: center; box-shadow: 0 10px 40px rgba(58,139,255,.35); }
   #vStart h1 { margin: 8px 0 0; font-size: 28px; letter-spacing: -0.02em; }
   #vStart p { margin: 0; color: var(--sub); line-height: 1.6; font-size: 15px; }
+  .consent { display: flex; gap: 12px; align-items: flex-start; text-align: left; width: 100%; max-width: 320px; margin-top: 8px; padding: 14px; border-radius: 14px;
+    background: rgba(120,120,128,.24); font-size: 14px; line-height: 1.5; color: var(--sub); word-break: keep-all; cursor: pointer; box-sizing: border-box; }
+  .consent b { color: #fff; }
+  .consent input { width: 22px; height: 22px; margin: 0; flex: none; accent-color: var(--blue); }
   .btnPrimary { background: var(--blue); color: #fff; border-radius: 14px; padding: 15px 20px; font-weight: 700; font-size: 17px; width: 100%; max-width: 320px; margin-top: 10px; }
   .btnPrimary:disabled { opacity: .5; }
 
@@ -204,7 +208,8 @@
   <section class="view" id="vStart">
     <div class="logo"><svg width="44" height="44" viewBox="0 0 24 24" fill="#fff"><path d="M12 1L3 5v6c0 5.55 3.84 10.74 9 12 5.16-1.26 9-6.45 9-12V5l-9-4zm-1.2 15.2l-4-4 1.4-1.4 2.6 2.6 5.6-5.6 1.4 1.4-7 7z"/></svg></div>
     <h1>보이스가드</h1>
-    <p>통화 중 상대방 음성을 이 기기 안에서 실시간으로 인식해<br>보이스피싱이 의심되면 바로 알려드립니다.<br>음성은 어떤 서버로도 전송되지 않습니다.</p>
+    <p>통화 중 상대방 음성을 실시간으로 인식해<br>보이스피싱이 의심되면 바로 알려드립니다.</p>
+    <label class="consent"><input type="checkbox" id="okGemini"><span><b>Gemini 사용에 동의 (선택)</b><br>동의하면 인식 정확도가 더 높아집니다. 이때 통화 음성이 구글 서버로 전송됩니다. 동의하지 않으면 음성을 이 기기 안에서만 인식합니다.</span></label>
     <button class="btnPrimary" id="btnStart">시작하기</button>
     <p style="font-size:13px">마이크 권한을 허용해 주세요</p>
   </section>
@@ -416,7 +421,7 @@
 /* ================= 설정 ================= */
 const ID_PREFIX = 'voiceguard-sichs-';   // 다른 PeerJS 사용자와 번호가 겹치지 않게 하는 접두어
 const NUM_LEN = 11;
-const DEFAULTS = { suspect: 3, danger: 6, windowSec: 120, modelUrl: 'models/vosk-model-small-ko-0.22.tar.gz', theme: 'caption', myName: '', engine: 'gemini', proxyUrl: '', fixCaption: true };
+const DEFAULTS = { suspect: 3, danger: 6, windowSec: 120, modelUrl: 'models/vosk-model-small-ko-0.22.tar.gz', theme: 'caption', myName: '', engine: 'vosk', proxyUrl: '', fixCaption: true };
 const store = {
   get(k, d) { try { const v = localStorage.getItem('vg_' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
   set(k, v) { try { localStorage.setItem('vg_' + k, JSON.stringify(v)); } catch (e) {} },
@@ -906,7 +911,7 @@ function startGemini(stream) {
 
 /* 엔진 설정 화면 */
 const ENGINE_DESC = {
-  gemini: '구글의 실시간 받아쓰기 전용 모델을 씁니다. 억양·잡음·전화 음질에 강하고, 보이스피싱 키워드를 어휘 힌트로 함께 넘겨 더 잘 알아듣게 합니다. 통화 음성이 인식 서버를 거칩니다.',
+  gemini: '구글의 실시간 받아쓰기 전용 모델을 씁니다. 억양·잡음·전화 음질에 강하고, 보이스피싱 키워드를 어휘 힌트로 함께 넘겨 더 잘 알아듣게 합니다. 통화 음성이 인식 서버를 거쳐 구글 서버로 전송됩니다.',
   vosk: '음성이 기기 밖으로 나가지 않는 대신, 소형 모델이라 억양이 있거나 음질이 나쁘면 정확도가 크게 떨어집니다.',
 };
 function setProxyState(st, msg) {
@@ -1157,7 +1162,9 @@ function stopSolo() {
 }
 
 /* ================= 시작 ================= */
+$('okGemini').checked = cfg.engine === 'gemini';   // 전에 동의했거나 설정에서 직접 고른 경우만 체크된 상태로 시작
 $('btnStart').onclick = async () => {
+  cfg.engine = $('okGemini').checked ? 'gemini' : 'vosk'; store.set('engine', cfg.engine); renderEngine();
   $('btnStart').disabled = true; $('btnStart').textContent = '준비 중…';
   try { await setupAudio(); }
   catch (e) {
@@ -1174,6 +1181,7 @@ $('btnStart').onclick = async () => {
     if (st.level < S.alertLevel) S.alertLevel = st.level;
   }, 1000);
   if (effEngine() === 'vosk') loadModel();
+  if (cfg.engine === 'gemini' && !cfg.proxyUrl) toast('설정에서 인식 서버 주소를 넣어 주세요');
 };
 
 loadSettingsUI();
