@@ -110,7 +110,7 @@
 
   /* ---------- 수신 / 통화 화면 ---------- */
   .callView { background: linear-gradient(180deg, #2e2e30 0%, var(--callbg) 45%, #1e1e1f 100%); }
-  .callHead { text-align: center; padding: 54px 20px 0; }
+  .callHead { text-align: center; padding: 64px 20px 0; }
   .callLabel { color: #b9b9be; font-size: 20px; font-weight: 500; display: flex; align-items: center; justify-content: center; gap: 6px; font-variant-numeric: tabular-nums; }
   .callName { font-size: clamp(34px, 11vw, 50px); font-weight: 700; letter-spacing: -0.01em; margin-top: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .callSub { color: #b9b9be; font-size: 17px; margin-top: 4px; min-height: 22px; font-variant-numeric: tabular-nums; }
@@ -186,14 +186,14 @@
   @keyframes pulse { from { background: #b91c1c; } to { background: #7f1010; } }
   .alert .ai { font-size: 56px; }
   .alert h1 { font-size: 34px; margin: 10px 0; letter-spacing: -0.02em; }
-  .alert p { font-size: 17px; line-height: 1.6; max-width: 380px; margin: 0; }
+  .alert p { word-break: keep-all; font-size: 17px; line-height: 1.6; max-width: 380px; margin: 0; }
   .alert .chips { justify-content: center; margin: 16px 0 0; }
   .alert .chip { background: rgba(255,255,255,.2); color: #fff; font-size: 14px; padding: 4px 11px; }
   .alert .row2 { width: 100%; max-width: 360px; margin-top: 24px; }
   .alert .btn { background: rgba(255,255,255,.22); padding: 14px; }
   .alert .btn.white { background: #fff; color: #b91c1c; }
   .alert .foot { font-size: 14px; opacity: .85; margin-top: 18px; }
-  .toast { position: absolute; left: 50%; top: calc(16px + env(safe-area-inset-top)); transform: translateX(-50%); background: rgba(60,60,62,.95);
+  .toast { position: absolute; left: 50%; top: calc(8px + env(safe-area-inset-top)); transform: translateX(-50%); background: rgba(60,60,62,.95);
     padding: 10px 16px; border-radius: 999px; font-size: 14px; z-index: 30; white-space: nowrap; }
 </style>
 </head>
@@ -259,6 +259,7 @@
             <div class="field"><label for="setModel">모델 주소</label><input type="text" id="setModel"></div>
             <div class="row2"><button class="btn" id="btnModelReload">다시 불러오기</button><button class="btn" id="btnModelClear">캐시 지우고 다시 받기</button></div>
             <p id="modelMsg"></p>
+            <label class="modelLine" style="margin-top:12px"><input type="checkbox" id="setFix" style="width:auto">자막 보정 (비슷한 발음을 자주 쓰이는 문장으로)</label>
           </div>
         </div>
 
@@ -326,7 +327,7 @@
 
   <!-- ============ 통화 중 ============ -->
   <section class="view callView t-caption hidden" id="vCall">
-    <div class="callHead" style="padding-top:44px">
+    <div class="callHead" style="padding-top:60px">
       <div class="callLabel" id="callLabel">휴대전화</div>
       <div class="callName" id="callName"></div>
       <div class="callSub" id="callSub"></div>
@@ -409,13 +410,13 @@
 
 <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.5/dist/peerjs.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/vosk-browser@0.0.8/dist/vosk.js"></script>
-<script src="detector.js"></script>
+<script src="detector.js?v=20261228"></script>
 <script>
 'use strict';
 /* ================= 설정 ================= */
 const ID_PREFIX = 'voiceguard-sichs-';   // 다른 PeerJS 사용자와 번호가 겹치지 않게 하는 접두어
 const NUM_LEN = 11;
-const DEFAULTS = { suspect: 3, danger: 6, windowSec: 120, modelUrl: 'models/vosk-model-small-ko-0.22.tar.gz', theme: 'caption', myName: '', engine: 'gemini', proxyUrl: '' };
+const DEFAULTS = { suspect: 3, danger: 6, windowSec: 120, modelUrl: 'models/vosk-model-small-ko-0.22.tar.gz', theme: 'caption', myName: '', engine: 'gemini', proxyUrl: '', fixCaption: true };
 const store = {
   get(k, d) { try { const v = localStorage.getItem('vg_' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
   set(k, v) { try { localStorage.setItem('vg_' + k, JSON.stringify(v)); } catch (e) {} },
@@ -423,6 +424,7 @@ const store = {
 const cfg = {};
 for (const k of Object.keys(DEFAULTS)) cfg[k] = store.get(k, DEFAULTS[k]);
 cfg.csv = store.get('csv', VG.SAMPLE_CSV);
+if (cfg.csv.trim() === VG.BASE_CSV) { cfg.csv = VG.SAMPLE_CSV; store.set('csv', cfg.csv); }   // 예전 기본 키워드를 쓰던 브라우저는 새 기본값으로
 
 const THEME_DESC = {
   real: '실제 전화 화면처럼 이름과 버튼만 보입니다. 탐지는 뒤에서 계속 작동하고, 의심되면 경고가 뜹니다.',
@@ -563,6 +565,8 @@ function setViewTheme(t) {
   const cl = $('capList'); cl.scrollTop = cl.scrollHeight;
 }
 $('btnCaption').onclick = () => setViewTheme(S.viewTheme === 'real' ? (cfg.theme === 'real' ? 'caption' : cfg.theme) : 'real');
+$('setFix').checked = cfg.fixCaption;
+$('setFix').onchange = () => { cfg.fixCaption = $('setFix').checked; store.set('fixCaption', cfg.fixCaption); };
 $('setName').onchange = () => { cfg.myName = $('setName').value.trim(); store.set('myName', cfg.myName); toast('이름을 저장했습니다'); };
 
 function buildDetector() {
@@ -623,10 +627,14 @@ function addLog(text) {
 function onFinalText(text) {
   text = text.trim(); if (!text) return;
   const r = S.detector.feed(text);
-  addCap(`<small>${clock()}</small>${VG.highlight(text, r.matches, esc)}`);
-  if (r.matches.length) {
-    S.hitCount += r.matches.length;
-    addLog(`“${r.matches.map((m) => m.word).join(', ')}” 탐지 → ${fmt(r.score)}점`);
+  // 점수는 원문(text)으로 이미 계산됨. 온디바이스 자막만 보정해 보여 주고 원문도 함께 남김
+  const shown = cfg.fixCaption && effEngine() === 'vosk' ? VG.correct(text, S.detector) : text;
+  const changed = VG.norm(shown) !== VG.norm(text);
+  addCap(`<small>${clock()}</small>${VG.highlight(shown, S.detector.find(shown), esc)}${changed ? `<small>자막 보정됨 · 원문: ${esc(text)}</small>` : ''}`);
+  const hits = r.matches.concat(r.combos);
+  if (hits.length) {
+    S.hitCount += hits.length;
+    addLog(`“${hits.map((m) => m.word).join(', ')}” 탐지 → ${fmt(r.score)}점`);
   }
   renderRisk(r);
   if (r.level > S.alertLevel) showAlert(r);
@@ -799,7 +807,7 @@ function effEngine() { return cfg.engine === 'gemini' && cfg.proxyUrl ? 'gemini'
 function wsUrl(u) { return u.trim().replace(/\/+$/, '').replace(/^http(s?):\/\//, 'ws$1://'); }
 function geminiSetup(autoLang) {
   // 보이스피싱 키워드를 어휘 힌트로 넘겨 그 단어들을 더 잘 알아듣게 함 (최대 100개 권장)
-  const vocab = [...new Set(VG.parseCsv(cfg.csv).sort((a, b) => b.weight - a.weight).map((k) => k.word))].slice(0, 100);
+  const vocab = [...new Set(VG.parseCsv(cfg.csv).sort((a, b) => b.weight - a.weight).flatMap((k) => k.word.split('+')))].slice(0, 100);
   return { setup: {
     model: GEMINI_MODEL,
     generationConfig: { responseModalities: ['TEXT'] },
